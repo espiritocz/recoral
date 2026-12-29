@@ -1,5 +1,15 @@
 import { latestRelease, startUpdateChecks } from "./updates";
-import { APP_VERSION, isValidUsername, type ExportFormat, type StorageFormat, type TranscriptionModel } from "@recoral/shared";
+import {
+	APP_VERSION,
+	isValidUsername,
+	SIMPLE_DIRECTORY_STRUCTURES,
+	TRANSCODING_MODES,
+	type ExportFormat,
+	type SimpleDirectoryStructure,
+	type StorageFormat,
+	type TranscodingMode,
+	type TranscriptionModel
+} from "@recoral/shared";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -541,6 +551,8 @@ const server = Bun.serve({
 						requireStrongPasswords?: boolean;
 						requireEmail?: boolean;
 						storageFormat?: StorageFormat;
+						transcoding?: TranscodingMode;
+						simpleDirectoryStructure?: SimpleDirectoryStructure;
 					} = {};
 
 					if (body.defaultAccentHue === null || typeof body.defaultAccentHue === "number") {
@@ -577,6 +589,10 @@ const server = Bun.serve({
 					}
 					if (STORAGE_FORMATS.includes(body.storageFormat)) {
 						updates.storageFormat = body.storageFormat;
+					}
+					if (TRANSCODING_MODES.includes(body.transcoding)) updates.transcoding = body.transcoding;
+					if (SIMPLE_DIRECTORY_STRUCTURES.includes(body.simpleDirectoryStructure)) {
+						updates.simpleDirectoryStructure = body.simpleDirectoryStructure;
 					}
 
 					const newSettings = updateSettings(updates);
@@ -619,6 +635,7 @@ const server = Bun.serve({
 					// When it was recorded, not uploaded: a phone in offline mode can
 					// hold a recording for weeks before it reaches the server.
 					const createdAt = parseRecordedAt(form.get("createdAt"));
+					const forceStorageFormat = form.get("forceStorageFormat") === "true";
 
 					if (!(file instanceof File)) return Response.json({ error: "A file is required" }, { status: 400 });
 
@@ -631,6 +648,7 @@ const server = Bun.serve({
 						file,
 						durationSeconds,
 						createdAt,
+						forceStorageFormat,
 						transcript: typeof transcript === "string" && transcript.trim() ? transcript.trim() : null
 					});
 					if (!recording.transcript) {

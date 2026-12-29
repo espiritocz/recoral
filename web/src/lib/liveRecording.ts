@@ -127,6 +127,9 @@ async function startWeb() {
       title.value,
       durationSeconds,
       description.value,
+      null,
+      undefined,
+      true,
     );
     savingRecording.value = false;
     lastRecordingId.value = recording?.id ?? null;

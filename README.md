@@ -72,6 +72,24 @@ themselves), so this doesn't touch your data. Pin `RECORAL_VERSION` to a
 specific release tag in `.env` instead of `latest` if you'd rather upgrade
 deliberately than automatically track new releases.
 
+### Rebuilding from source
+
+From the same directory as your existing `docker-compose.yml` and `.env`, run:
+
+```bash
+docker compose down
+docker compose up -d --build --force-recreate
+```
+
+This removes the old containers and starts new ones from the local source.
+Your recordings and database are stored in the bind-mounted data directory
+(`./data` by default), so `docker compose down` leaves them in place. Do not
+add `-v` to the `down` command or delete the data directory. Keep using the
+same compose file, `.env`, and `RECORAL_DATA_LOCATION`; changing them can make
+Recoral start with a different, empty data directory. Your admin account, user
+accounts, and server settings are also stored in the database in this directory,
+so recreating the containers this way preserves them.
+
 Transcription runs CPU-only by default. If you have a compatible AMD GPU
 (ROCm, gfx1100/gfx1101 tested), see the comments in `docker-compose.yml` for
 the GPU-accelerated variant.

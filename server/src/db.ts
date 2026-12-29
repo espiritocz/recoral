@@ -25,6 +25,36 @@ function ensureColumn(table: string, column: string, ddl: string) {
 	const columns = db.query<{ name: string }, []>(`PRAGMA table_info(${table})`).all();
 	if (!columns.some((c) => c.name === column)) db.run(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
 }
+{
+	const columns = db.query<{ name: string }, []>("PRAGMA table_info(users)").all();
+	if (!columns.some((c) => c.name === "username")) {
+		db.transaction(() => {
+			// Older databases used email as the login identifier. Add the username
+			// column and backfill it so those accounts remain usable by email while
+			// gaining a valid username for the current account model.
+			db.run("ALTER TABLE users ADD COLUMN username TEXT");
+			const users = db
+				.query<{ row_id: number; id: string; email: string | null }, []>(
+					"SELECT rowid AS row_id, id, email FROM users ORDER BY rowid"
+				)
+				.all();
+			const usernames = new Set<string>();
+			for (const user of users) {
+				const emailName = user.email?.split("@")[0]?.toLowerCase().replace(/[^a-z0-9_.-]/g, "").slice(0, 32);
+				const base = emailName && emailName.length >= 3 ? emailName : `user_${user.row_id}`;
+				let username = base;
+				let suffix = 2;
+				while (usernames.has(username)) {
+					const ending = `_${suffix++}`;
+					username = `${base.slice(0, 32 - ending.length)}${ending}`;
+				}
+				usernames.add(username);
+				db.run("UPDATE users SET username = ? WHERE id = ?", [username, user.id]);
+			}
+			db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)");
+		})();
+	}
+}
 ensureColumn("users", "accent_hue", "accent_hue INTEGER NOT NULL DEFAULT 26");
 ensureColumn("users", "avatar", "avatar TEXT");
 ensureColumn("users", "is_admin", "is_admin INTEGER NOT NULL DEFAULT 0");
@@ -145,6 +175,8 @@ ensureColumn("settings", "require_strong_passwords", "require_strong_passwords I
 ensureColumn("settings", "require_email", "require_email INTEGER NOT NULL DEFAULT 0");
 // Format every new recording is converted to on arrival (2026-12-04).
 ensureColumn("settings", "storage_format", "storage_format TEXT NOT NULL DEFAULT 'flac'");
+ensureColumn("settings", "transcoding", "transcoding TEXT NOT NULL DEFAULT 'auto'");
+ensureColumn("settings", "simple_directory_structure", "simple_directory_structure TEXT NOT NULL DEFAULT 'internal'");
 
 db.run(`
 	CREATE TABLE IF NOT EXISTS recordings (

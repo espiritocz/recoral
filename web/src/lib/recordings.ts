@@ -394,6 +394,7 @@ async function upload(
   description?: string,
   transcript?: string | null,
   createdAt?: string,
+  forceStorageFormat = false,
 ) {
   const form = new FormData();
   form.append("file", file, filename);
@@ -402,6 +403,7 @@ async function upload(
   if (description) form.append("description", description);
   if (transcript) form.append("transcript", transcript);
   if (createdAt) form.append("createdAt", createdAt);
+  if (forceStorageFormat) form.append("forceStorageFormat", "true");
   lastDuplicate.value = null;
   const res = await api.fetch("/api/recordings", {
     method: "POST",
@@ -476,6 +478,7 @@ async function addRecording(
   description?: string,
   transcript?: string | null,
   createdAt?: string,
+  forceStorageFormat = false,
 ): Promise<Recording | null> {
   // Filename extension matters server-side (extensionFor() in recordings.ts
   // prefers it over the blob's own MIME type), so a hardcoded .webm here
@@ -495,6 +498,7 @@ async function addRecording(
     description,
     transcript,
     createdAt,
+    forceStorageFormat,
   );
   if (result.error) {
     importError.value = result.error;

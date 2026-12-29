@@ -6,9 +6,9 @@ import { keptSegments, type ExportFormat, type NoiseReduction, type RecordingEdi
 
 // Every format recoral reads or writes, by the name the API uses for it.
 //
-// Storage: every new recording is converted on arrival to the admin's
-// chosen storage format (FLAC by default, lossless WAV as the other choice,
-// see the `storageFormat` setting), so the library is always one format.
+// Imported recordings are converted on arrival to the admin's chosen storage
+// format unless `transcoding` is off. Browser recordings always use that
+// format, regardless of the import setting.
 // FLAC was picked after benchmarking real recordings (2026-12-04): within
 // 1-2% of the best lossless ratio (WavPack), fast, and the only compressed
 // lossless format every browser and Android plays natively.
@@ -23,7 +23,7 @@ interface FormatInfo {
 	matches: (extension: string, mimeType: string) => boolean;
 }
 
-const FORMATS: Record<StorageFormat | Exclude<ExportFormat, "original">, FormatInfo> = {
+const FORMATS: Record<StorageFormat, FormatInfo> = {
 	flac: {
 		extension: "flac",
 		mimeType: "audio/flac",
@@ -121,7 +121,7 @@ export async function probeDurationSeconds(path: string): Promise<number | null>
 	}
 }
 
-export const STORAGE_FORMATS: StorageFormat[] = ["flac", "wav"];
+export const STORAGE_FORMATS: StorageFormat[] = ["flac", "wav", "m4a", "mp3", "opus"];
 export const EXPORT_FORMATS: ExportFormat[] = ["original", "flac", "wav", "m4a", "mp3", "opus"];
 
 function extensionOf(path: string): string {

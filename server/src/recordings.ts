@@ -1,5 +1,6 @@
 import { cleanEdits, type Recording, type RecordingEdits, type TranscriptStatus } from "@recoral/shared";
-import { mkdirSync, renameSync, rmSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, unlinkSync } from "node:fs";
+import { basename } from "node:path";
 import { audioMimeForExtension, convertAudioFile, formatInfo, isAlreadyFormat, isServableAudioMime, probeDurationSeconds, renderEdits, renderEffectsPreview } from "./audioExport";
 import { db } from "./db";
 import { broadcast } from "./realtime";
@@ -226,9 +227,8 @@ export function findByHash(userId: string, hash: string): Recording | null {
 	return row ? toRecording(row) : null;
 }
 
-// Writes an incoming recording to disk in the server's storage format (the
-// admin's `storageFormat` setting, FLAC by default), so the whole library is
-// one format no matter what the upload was (phone, browser, Takeout import).
+// Writes an incoming recording in the configured format unless transcoding is
+// off. Simple directory layouts use the original upload filename.
 // The duplicate check hashes the *uploaded* bytes, not the converted file,
 // so re-uploading the same file is still recognized.
 //
@@ -244,28 +244,67 @@ async function storeInLibraryFormat(
 	id: string,
 	uploadExt: string,
 	uploadMimeType: string,
-	buffer: ArrayBuffer
+	buffer: ArrayBuffer,
+	sourceName: string,
+	createdAt: string,
+	forceStorageFormat: boolean
 ): Promise<{ path: string; mimeType: string; sizeBytes: number }> {
-	const format = getSettings().storageFormat;
-	const target = formatInfo(format);
-	const finalPath = `${userDir}/${id}.${target.extension}`;
+	const settings = getSettings();
 	const keptMimeType =
 		audioMimeForExtension(uploadExt) ?? (isServableAudioMime(uploadMimeType) ? uploadMimeType.split(";")[0]!.trim().toLowerCase() : null);
 	if (!keptMimeType) throw new NotAudioError();
+	const target = settings.transcoding === "auto" || forceStorageFormat ? formatInfo(settings.storageFormat) : null;
+	const outputExt = target?.extension ?? uploadExt;
+	const originalName = basename(sourceName.replace(/\\/g, "/")) || id;
+	const hasExtension = originalName.lastIndexOf(".") > 0;
+	const sourceStoredName = hasExtension ? originalName : `${originalName}.${uploadExt}`;
+	const stem = sourceStoredName.replace(/\.[^.]*$/, "") || id;
+	const outputName = target ? `${stem}.${outputExt}` : sourceStoredName;
+	let directory = userDir;
+	if (settings.simpleDirectoryStructure !== "internal") {
+		const date = new Date(createdAt);
+		if (!Number.isFinite(date.getTime())) throw new Error("Invalid recording date");
+		const parts = date.toISOString().slice(0, 10).split("-");
+		if (settings.simpleDirectoryStructure === "year") directory += `/${parts[0]}`;
+		else if (settings.simpleDirectoryStructure === "year-month") directory += `/${parts[0]}/${parts[1]}`;
+		else directory += `/${parts[0]}/${parts[1]}/${parts[2]}`;
+		mkdirSync(directory, { recursive: true });
+	}
+	function uniquePath(name: string): string {
+		const extension = name.slice(name.lastIndexOf("."));
+		const nameStem = extension ? name.slice(0, -extension.length) : name;
+		let candidate = name;
+		let suffix = 2;
+		while (existsSync(`${directory}/${candidate}`)) candidate = `${nameStem} (${suffix++})${extension}`;
+		return `${directory}/${candidate}`;
+	}
+	const internalPath = `${userDir}/${id}.${outputExt}`;
+	const finalPath = settings.simpleDirectoryStructure === "internal" ? internalPath : uniquePath(outputName);
+	if (!target) {
+		await Bun.write(finalPath, buffer);
+		return { path: finalPath, mimeType: keptMimeType, sizeBytes: buffer.byteLength };
+	}
+	const format = settings.storageFormat;
 	if (isAlreadyFormat(`x.${uploadExt}`, uploadMimeType, format)) {
 		await Bun.write(finalPath, buffer);
 		return { path: finalPath, mimeType: target.mimeType, sizeBytes: buffer.byteLength };
 	}
-	const uploadPath = `${userDir}/${id}.upload.${uploadExt}`;
+	const uploadPath = `${directory}/${id}.upload.${uploadExt}`;
 	await Bun.write(uploadPath, buffer);
 	try {
 		await convertAudioFile(uploadPath, finalPath, format);
 		rmSync(uploadPath, { force: true });
 		return { path: finalPath, mimeType: target.mimeType, sizeBytes: Bun.file(finalPath).size };
 	} catch (err) {
+		if (forceStorageFormat) {
+			rmSync(finalPath, { force: true });
+			rmSync(uploadPath, { force: true });
+			throw err;
+		}
 		console.error(`[storage] Couldn't convert recording ${id} to ${format}, keeping it as uploaded:`, err);
 		rmSync(finalPath, { force: true });
-		const keptPath = `${userDir}/${id}.${uploadExt}`;
+		const keptPath =
+			settings.simpleDirectoryStructure === "internal" ? `${userDir}/${id}.${uploadExt}` : uniquePath(sourceStoredName);
 		renameSync(uploadPath, keptPath);
 		return { path: keptPath, mimeType: keptMimeType, sizeBytes: buffer.byteLength };
 	}
@@ -283,6 +322,9 @@ export async function createRecording(params: {
 	createdAt?: string;
 	description?: string;
 	transcript?: string | null;
+	// Browser MediaRecorder output must be converted to the selected format
+	// even when transcoding of imported files is disabled.
+	forceStorageFormat?: boolean;
 }): Promise<Recording> {
 	const buffer = await params.file.arrayBuffer();
 	const contentHash = await hashBuffer(buffer);
@@ -293,8 +335,18 @@ export async function createRecording(params: {
 	const id = crypto.randomUUID();
 	const ext = extensionFor(params.file.type, params.file.name);
 	const userDir = `${RECORDINGS_DIR}/${params.userId}`;
+	const createdAt = params.createdAt ?? new Date().toISOString();
 	mkdirSync(userDir, { recursive: true });
-	const stored = await storeInLibraryFormat(userDir, id, ext, params.file.type, buffer);
+	const stored = await storeInLibraryFormat(
+		userDir,
+		id,
+		ext,
+		params.file.type,
+		buffer,
+		params.file.name,
+		createdAt,
+		params.forceStorageFormat ?? false
+	);
 
 	// The real duration comes from the stored file, not the client: it sizes
 	// the transcription timeout, so a made-up huge value could otherwise hold
@@ -302,7 +354,6 @@ export async function createRecording(params: {
 	const probed = await probeDurationSeconds(stored.path);
 	const durationSeconds = clampDuration(probed ?? params.durationSeconds);
 
-	const createdAt = params.createdAt ?? new Date().toISOString();
 	const transcript = params.transcript ?? null;
 	db.run(
 		`INSERT INTO recordings

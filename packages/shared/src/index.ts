@@ -204,10 +204,14 @@ export interface Tag {
 	trashedAt: string | null;
 }
 
-// How the server stores every new recording, see server/src/audioExport.ts.
-export type StorageFormat = "flac" | "wav";
 // What a download can be converted to. "original" = the stored file as-is.
 export type ExportFormat = "original" | "flac" | "wav" | "m4a" | "mp3" | "opus";
+// How the server stores every new recording, see server/src/audioExport.ts.
+export type StorageFormat = Exclude<ExportFormat, "original">;
+export type TranscodingMode = "auto" | "off";
+export const TRANSCODING_MODES: TranscodingMode[] = ["auto", "off"];
+export type SimpleDirectoryStructure = "internal" | "year" | "year-month" | "year-month-day";
+export const SIMPLE_DIRECTORY_STRUCTURES: SimpleDirectoryStructure[] = ["internal", "year", "year-month", "year-month-day"];
 
 export interface Settings {
 	defaultAccentHue: number | null;
@@ -220,6 +224,8 @@ export interface Settings {
 	requireStrongPasswords: boolean;
 	requireEmail: boolean;
 	storageFormat: StorageFormat;
+	transcoding: TranscodingMode;
+	simpleDirectoryStructure: SimpleDirectoryStructure;
 }
 
 export interface StorageUsage {

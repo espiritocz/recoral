@@ -400,28 +400,82 @@ export default function AdminPage(
                       <div className="flex flex-col gap-3 border-t border-gray-100 pt-5 dark:border-white/10">
                         <div>
                           <p className="text-sm text-gray-900 dark:text-gray-100">
-                            {"Storage format"}
+                            {"Transcoding"}
                           </p>
                           <p className="text-xs text-gray-400">
                             {
-                              "How new recordings are saved on this server, both lossless. FLAC is compressed (about a third the size of WAV), WAV is uncompressed. Existing recordings keep their current format."
+                              "Automatically convert imported audio to the recording format, or keep imported files unchanged. Browser recordings always use the recording format."
                             }
                           </p>
                         </div>
                         <div>
                           <Tabs
                             tabs={[
-                              { value: "flac", label: "FLAC" },
-                              { value: "wav", label: "WAV" },
+                              { value: "auto", label: "Auto" },
+                              { value: "off", label: "Off" },
                             ]}
-                            active={settings.value.storageFormat}
+                            active={settings.value.transcoding}
                             onselect={(value) =>
                               patchSettings({
-                                storageFormat: value as Settings["storageFormat"],
+                                transcoding: value as Settings["transcoding"],
                               })
                             }
                           />
                         </div>
+                      </div>{" "}
+                      <div className="flex flex-col gap-3 border-t border-gray-100 pt-5 dark:border-white/10">
+                        <div>
+                          <p className="text-sm text-gray-900 dark:text-gray-100">
+                            {"Recording format"}
+                          </p>
+                          <p className="text-xs text-gray-400">
+                            {
+                              "Format used for new browser recordings and for imported audio when transcoding is on. Existing recordings keep their current format."
+                            }
+                          </p>
+                        </div>
+                        <Tabs
+                          tabs={[
+                            { value: "flac", label: "FLAC" },
+                            { value: "wav", label: "WAV" },
+                            { value: "m4a", label: "M4A" },
+                            { value: "mp3", label: "MP3" },
+                            { value: "opus", label: "Opus" },
+                          ]}
+                          active={settings.value.storageFormat}
+                          onselect={(value) =>
+                            patchSettings({
+                              storageFormat: value as Settings["storageFormat"],
+                            })
+                          }
+                        />
+                      </div>{" "}
+                      <div className="flex flex-col gap-3 border-t border-gray-100 pt-5 dark:border-white/10">
+                        <div>
+                          <p className="text-sm text-gray-900 dark:text-gray-100">
+                            {"Simple directory structure"}
+                          </p>
+                          <p className="text-xs text-gray-400">
+                            {
+                              "Choose where new recordings are stored. Simple layouts use the original filename and recording date; existing recordings are not moved."
+                            }
+                          </p>
+                        </div>
+                        <Tabs
+                          tabs={[
+                            { value: "internal", label: "Internal" },
+                            { value: "year", label: "By year" },
+                            { value: "year-month", label: "By year-month" },
+                            { value: "year-month-day", label: "By year-month-day" },
+                          ]}
+                          active={settings.value.simpleDirectoryStructure}
+                          onselect={(value) =>
+                            patchSettings({
+                              simpleDirectoryStructure:
+                                value as Settings["simpleDirectoryStructure"],
+                            })
+                          }
+                        />
                       </div>{" "}
                     </div>{" "}
                   </>

@@ -21,6 +21,9 @@ export const settings: Settings = {
   transcriptionModel: "tiny",
   requireStrongPasswords: true,
   requireEmail: false,
+  storageFormat: "flac",
+  transcoding: "auto",
+  simpleDirectoryStructure: "internal",
 };
 export const tags: Tag[] = [
   {
