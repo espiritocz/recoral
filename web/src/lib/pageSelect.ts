@@ -6,16 +6,28 @@ import { state } from "$lib/reactivity";
 // body. Same bridging idea as mobileBack.ts/tabTap.ts: the page
 // registers a callback here, the shared (main)/Layout.tsx header calls it.
 let onStartSelecting = state<(() => void) | null>(null);
+let onSelectAll = state<(() => void) | null>(null);
 function register(fn: () => void) {
   onStartSelecting.value = fn;
 }
+function registerSelectAll(fn: () => void) {
+  onSelectAll.value = fn;
+}
 function clear() {
   onStartSelecting.value = null;
+}
+function clearSelectAll() {
+  onSelectAll.value = null;
 }
 export const pageSelectStore = {
   get onStartSelecting() {
     return onStartSelecting.value;
   },
+  get onSelectAll() {
+    return onSelectAll.value;
+  },
   register,
+  registerSelectAll,
   clear,
+  clearSelectAll,
 };

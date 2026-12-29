@@ -234,6 +234,36 @@ export default function MainLayout(
                     {selectionStore.count}
                     {" selected "}
                   </span>{" "}
+                  {pageSelectStore.onSelectAll ? (
+                    <button
+                      aria-label={"Select all"}
+                      title={"Select all"}
+                      className={[
+                        "flex size-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition hover:bg-black/5 dark:text-gray-400 dark:hover:bg-white/10",
+                        "rc-pmwvow",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      onClick={eventHandler(() =>
+                        pageSelectStore.onSelectAll?.(),
+                      )}
+                    >
+                      <svg
+                        viewBox={"0 0 24 24"}
+                        fill={"none"}
+                        stroke={"currentColor"}
+                        strokeWidth={"1.8"}
+                        strokeLinecap={"round"}
+                        strokeLinejoin={"round"}
+                        className={["size-4", "rc-pmwvow"]
+                          .filter(Boolean)
+                          .join(" ")}
+                      >
+                        <path d={"M9 6h11M9 12h11M9 18h11"} />
+                        <path d={"m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"} />
+                      </svg>
+                    </button>
+                  ) : null}{" "}
                   <button
                     aria-label={"Favourite selected"}
                     title={"Favourite selected"}

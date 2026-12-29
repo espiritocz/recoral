@@ -341,6 +341,9 @@ async function downloadForOffline(id: string): Promise<void> {
 function stripExtension(filename: string) {
   return filename.replace(/\.[^./]+$/, "");
 }
+function importedFileCreatedAt(file: File) {
+  return new Date(file.lastModified || Date.now()).toISOString();
+}
 function readDuration(url: string): Promise<number> {
   return new Promise((resolve) => {
     const audio = new Audio(url);
@@ -394,8 +397,8 @@ async function upload(
   description?: string,
   transcript?: string | null,
   createdAt?: string,
-  forceStorageFormat = false,
-) {
+  options: { forceStorageFormat?: boolean; skipDuplicates?: boolean } = {},
+): Promise<{ error?: string; recording?: Recording; skipped?: true }> {
   const form = new FormData();
   form.append("file", file, filename);
   form.append("title", title);
@@ -403,7 +406,8 @@ async function upload(
   if (description) form.append("description", description);
   if (transcript) form.append("transcript", transcript);
   if (createdAt) form.append("createdAt", createdAt);
-  if (forceStorageFormat) form.append("forceStorageFormat", "true");
+  if (options.forceStorageFormat) form.append("forceStorageFormat", "true");
+  if (options.skipDuplicates) form.append("skipDuplicates", "true");
   lastDuplicate.value = null;
   const res = await api.fetch("/api/recordings", {
     method: "POST",
@@ -416,7 +420,9 @@ async function upload(
       lastDuplicate.value = body.existing as Recording;
     return { error: (body.error as string) ?? "Something went wrong" };
   }
-  const recording: Recording = await res.json();
+  const body = await res.json();
+  if (body.skipped === true) return { skipped: true };
+  const recording = body as Recording;
   all.value = [recording, ...all.value];
   return { recording };
 }
@@ -437,7 +443,7 @@ async function importLocally(file: File, durationSeconds: number) {
     title: stripExtension(file.name),
     description: "",
     durationSeconds,
-    createdAt: new Date(file.lastModified || Date.now()).toISOString(),
+    createdAt: importedFileCreatedAt(file),
     transcript: null,
   });
 }
@@ -461,7 +467,12 @@ async function importFiles(files: FileList | File[]) {
       file.name,
       stripExtension(file.name),
       durationSeconds,
+      undefined,
+      null,
+      importedFileCreatedAt(file),
+      { skipDuplicates: true },
     );
+    if (result.skipped) continue;
     if (result.error) errors.push(result.error);
   }
   if (errors.length > 0) {
@@ -498,7 +509,7 @@ async function addRecording(
     description,
     transcript,
     createdAt,
-    forceStorageFormat,
+    { forceStorageFormat },
   );
   if (result.error) {
     importError.value = result.error;

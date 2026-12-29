@@ -41,6 +41,41 @@ test("browser microphone recording uploads metadata and opens the saved take", a
   expect(upload).toContain('filename="recording.webm"');
 });
 
+test("imported audio keeps its file modified timestamp", async ({ page }) => {
+  await fixture(page);
+  const modifiedAt = Date.UTC(2024, 3, 5, 10, 30);
+  let upload = "";
+  const saved = {
+    ...recordings(1)[0],
+    id: "imported-take",
+    title: "Imported take",
+    tagIds: [],
+  };
+  await page.route("**/api/recordings", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    upload = route.request().postDataBuffer()?.toString() ?? "";
+    await route.fulfill({ json: saved });
+  });
+  await page.goto("/");
+  await page.locator('input[type="file"][accept="audio/*"]').setInputFiles({
+    name: "imported.mp3",
+    mimeType: "audio/mpeg",
+    buffer: Buffer.from("audio fixture"),
+    lastModified: modifiedAt,
+  });
+  await expect.poll(() => upload).toContain("2024-04-05T10:30:00.000Z");
+  expect(upload).toContain('filename="imported.mp3"');
+  expect(upload).toContain('name="skipDuplicates"');
+});
+
+test("selection mode can select all visible recordings", async ({ page }) => {
+  await fixture(page, { count: 3 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: "Select all" }).click();
+  await expect(page.getByText("3 selected")).toBeVisible();
+});
+
 test("library export produces a download and completion screen", async ({
   page,
 }) => {

@@ -24,12 +24,14 @@ import { formatDuration, recordingDisplayTitle } from "$lib/format";
 import { liveRecordingStore } from "$lib/liveRecording";
 import { useListBackHandler } from "$lib/listBack";
 import { outboxStore } from "$lib/outbox";
+import { pageSelectStore } from "$lib/pageSelect";
 import { isNativePlatform } from "$lib/platform";
 import {
   hasActiveRecordingFilter,
   matchesRecordingFilter,
 } from "$lib/recordingFilter";
 import { recordingsStore } from "$lib/recordings";
+import { selectionStore } from "$lib/selection";
 import { useTabTapScrollTop } from "$lib/tabTap";
 import { useVimNav } from "$lib/vimNav";
 import { startupMarkAfterPaint } from "$lib/startupMark";
@@ -62,6 +64,16 @@ export default function RecordingsPage(
         }),
       ),
     );
+    reactiveEffect(() => {
+      if (visibleRecordings.value.length > 0) {
+        pageSelectStore.registerSelectAll(() =>
+          selectionStore.setSelection(visibleRecordings.value.map((r) => r.id)),
+        );
+      } else {
+        pageSelectStore.clearSelectAll();
+      }
+      return () => pageSelectStore.clearSelectAll();
+    });
     let selectedRecording = derived(
       () =>
         recordingsStore.active.find((r) => r.id === selectedId.value) ?? null,

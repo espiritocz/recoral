@@ -1,5 +1,5 @@
 import { cleanEdits, type Recording, type RecordingEdits, type TranscriptStatus } from "@recoral/shared";
-import { existsSync, mkdirSync, renameSync, rmSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { basename } from "node:path";
 import { audioMimeForExtension, convertAudioFile, formatInfo, isAlreadyFormat, isServableAudioMime, probeDurationSeconds, renderEdits, renderEffectsPreview } from "./audioExport";
 import { db } from "./db";
@@ -41,6 +41,8 @@ export class DuplicateError extends Error {
 		this.existing = existing;
 	}
 }
+
+export class SameSizeFileError extends Error {}
 
 export class QuotaError extends Error {}
 
@@ -270,16 +272,26 @@ async function storeInLibraryFormat(
 		else directory += `/${parts[0]}/${parts[1]}/${parts[2]}`;
 		mkdirSync(directory, { recursive: true });
 	}
-	function uniquePath(name: string): string {
+	function uniquePath(name: string): { path: string; sameSize: boolean } {
 		const extension = name.slice(name.lastIndexOf("."));
 		const nameStem = extension ? name.slice(0, -extension.length) : name;
-		let candidate = name;
+		const originalPath = `${directory}/${name}`;
+		if (!existsSync(originalPath)) return { path: originalPath, sameSize: false };
+		const existing = statSync(originalPath);
+		if (existing.isFile() && existing.size === buffer.byteLength) return { path: originalPath, sameSize: true };
+		let candidate: string;
 		let suffix = 2;
-		while (existsSync(`${directory}/${candidate}`)) candidate = `${nameStem} (${suffix++})${extension}`;
-		return `${directory}/${candidate}`;
+		do {
+			candidate = `${nameStem} (${suffix++})${extension}`;
+		} while (existsSync(`${directory}/${candidate}`));
+		return { path: `${directory}/${candidate}`, sameSize: false };
 	}
 	const internalPath = `${userDir}/${id}.${outputExt}`;
-	const finalPath = settings.simpleDirectoryStructure === "internal" ? internalPath : uniquePath(outputName);
+	const output = settings.simpleDirectoryStructure === "internal"
+		? { path: internalPath, sameSize: false }
+		: uniquePath(outputName);
+	if (output.sameSize) throw new SameSizeFileError("A file with the same name and size already exists");
+	const finalPath = output.path;
 	if (!target) {
 		await Bun.write(finalPath, buffer);
 		return { path: finalPath, mimeType: keptMimeType, sizeBytes: buffer.byteLength };
@@ -301,12 +313,18 @@ async function storeInLibraryFormat(
 			rmSync(uploadPath, { force: true });
 			throw err;
 		}
-		console.error(`[storage] Couldn't convert recording ${id} to ${format}, keeping it as uploaded:`, err);
 		rmSync(finalPath, { force: true });
-		const keptPath =
-			settings.simpleDirectoryStructure === "internal" ? `${userDir}/${id}.${uploadExt}` : uniquePath(sourceStoredName);
-		renameSync(uploadPath, keptPath);
-		return { path: keptPath, mimeType: keptMimeType, sizeBytes: buffer.byteLength };
+		const kept =
+			settings.simpleDirectoryStructure === "internal"
+				? { path: `${userDir}/${id}.${uploadExt}`, sameSize: false }
+				: uniquePath(sourceStoredName);
+		if (kept.sameSize) {
+			rmSync(uploadPath, { force: true });
+			throw new SameSizeFileError("A file with the same name and size already exists");
+		}
+		console.error(`[storage] Couldn't convert recording ${id} to ${format}, keeping it as uploaded:`, err);
+		renameSync(uploadPath, kept.path);
+		return { path: kept.path, mimeType: keptMimeType, sizeBytes: buffer.byteLength };
 	}
 }
 
@@ -322,6 +340,7 @@ export async function createRecording(params: {
 	createdAt?: string;
 	description?: string;
 	transcript?: string | null;
+	skipDuplicates?: boolean;
 	// Browser MediaRecorder output must be converted to the selected format
 	// even when transcoding of imported files is disabled.
 	forceStorageFormat?: boolean;
@@ -330,7 +349,10 @@ export async function createRecording(params: {
 	const contentHash = await hashBuffer(buffer);
 
 	const existing = findByHash(params.userId, contentHash);
-	if (existing) throw new DuplicateError(existing);
+	if (existing) {
+		if (params.skipDuplicates) throw new SameSizeFileError("This recording is already in your library");
+		throw new DuplicateError(existing);
+	}
 
 	const id = crypto.randomUUID();
 	const ext = extensionFor(params.file.type, params.file.name);

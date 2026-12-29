@@ -19,6 +19,7 @@ import VirtualTimeline from "$lib/components/VirtualTimeline";
 import { buildScrubberSegments, buildTimeline } from "$lib/dateGroups";
 import { detailPanelStore } from "$lib/detailPanel";
 import { recordingDisplayTitle } from "$lib/format";
+import { pageSelectStore } from "$lib/pageSelect";
 import { useListBackHandler } from "$lib/listBack";
 import { isNativePlatform } from "$lib/platform";
 import {
@@ -26,6 +27,7 @@ import {
   matchesRecordingFilter,
 } from "$lib/recordingFilter";
 import { recordingsStore } from "$lib/recordings";
+import { selectionStore } from "$lib/selection";
 import { useVimNav } from "$lib/vimNav";
 export type ArchivePageHandle = {};
 export default function ArchivePage(
@@ -48,6 +50,16 @@ export default function ArchivePage(
         }),
       ),
     );
+    reactiveEffect(() => {
+      if (visibleRecordings.value.length > 0) {
+        pageSelectStore.registerSelectAll(() =>
+          selectionStore.setSelection(visibleRecordings.value.map((r) => r.id)),
+        );
+      } else {
+        pageSelectStore.clearSelectAll();
+      }
+      return () => pageSelectStore.clearSelectAll();
+    });
     let selectedRecording = derived(
       () =>
         recordingsStore.archived.find((r) => r.id === selectedId.value) ?? null,

@@ -54,6 +54,7 @@ import {
 	saveEdits,
 	saveEditedCopy,
 	searchRecordings,
+	SameSizeFileError,
 	updateRecording,
 	userStorageBytes
 } from "./recordings";
@@ -636,6 +637,7 @@ const server = Bun.serve({
 					// hold a recording for weeks before it reaches the server.
 					const createdAt = parseRecordedAt(form.get("createdAt"));
 					const forceStorageFormat = form.get("forceStorageFormat") === "true";
+					const skipDuplicates = form.get("skipDuplicates") === "true";
 
 					if (!(file instanceof File)) return Response.json({ error: "A file is required" }, { status: 400 });
 
@@ -649,6 +651,7 @@ const server = Bun.serve({
 						durationSeconds,
 						createdAt,
 						forceStorageFormat,
+						skipDuplicates,
 						transcript: typeof transcript === "string" && transcript.trim() ? transcript.trim() : null
 					});
 					if (!recording.transcript) {
@@ -664,6 +667,7 @@ const server = Bun.serve({
 					if (err instanceof DuplicateError) {
 						return Response.json({ error: err.message, existing: err.existing }, { status: 409 });
 					}
+					if (err instanceof SameSizeFileError) return Response.json({ skipped: true });
 					if (err instanceof QuotaError) return Response.json({ error: err.message }, { status: 413 });
 					// Not audio by name or type. Never hit by the phone's outbox
 					// (its recordings are always audio/*), so refusing here can't
